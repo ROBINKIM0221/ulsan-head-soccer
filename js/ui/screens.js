@@ -340,7 +340,8 @@ export function showResult({ match, imgs, onAgain, onChange }) {
   if (navigator.share && !match.twoPlayer) {   // 공유 문장은 한 사람 시점(나 대 상대)이라 2인은 숨긴다
     share.hidden = false;
     share.addEventListener('click', () => {
-      const text = shareText({ me: match.used.L.at(-1).name, them: match.used.R.at(-1).name, L: match.scores.L, R: match.scores.R, result: match.result });
+      const text = shareText({ me: match.used.L[0].name, them: match.used.R[0].name,   // 처음 고른 두 선수: 상대 AI 는 후반에 교체하므로 마지막 선수는 고른 상대가 아니다
+        L: match.scores.L, R: match.scores.R, result: match.result });
       navigator.share({ text, url: location.href }).catch(() => {});
     });
   }
