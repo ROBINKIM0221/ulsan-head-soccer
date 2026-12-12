@@ -18,7 +18,7 @@ export const PLAYERS = [
     desc: '몸이 커져 골문 방어. 부딪힌 상대는 미끄러짐' }),
   P(21, '조현우', 'GK', 'defend', { id: 'catch', name: '선방 캐치', kind: 'buff', duration: 5,
     desc: '머리 위로 오는 공을 잡아 멀리 던짐' }),
-  P(24, '이규성', 'MF', 'defend', { id: 'magnet', name: '볼 키핑', kind: 'buff', duration: 6, gaugeRate: 2.0,   // id 는 magnet(주석의 "공 자석"·"자석")
+  P(24, '이규성', 'MF', 'defend', { id: 'magnet', name: '볼 키핑', kind: 'buff', duration: 5, gaugeRate: 2.0,   // id 는 magnet(주석의 "공 자석"·"자석")
     desc: '가까운 공을 발 앞으로 끌어당김' }),
   P(26, '조현택', 'DF', 'attack', { id: 'spirit', name: '투지 폭발', kind: 'buff', duration: 5,
     desc: '속도·점프 상승. 부딪힌 상대는 미끄러짐' }),   // 카드에서 한 줄에 들어가게 "넘어지지 않음"은 설명에서 생략한다(효과는 있다)

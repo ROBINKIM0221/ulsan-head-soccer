@@ -29,7 +29,7 @@ test('roles and special ids match spec', () => {
   assert.deepEqual(attack, [10, 11, 14, 26, 99]);
   assert.equal(byNumber(55).special.id, 'train');
   assert.equal(byNumber(55).special.duration, 3.0);
-  assert.equal(byNumber(24).special.duration, 6);
+  assert.equal(byNumber(24).special.duration, 5);
   assert.equal(byNumber(15).special.gaugeRate, 2.0);
   assert.equal(byNumber(10).special.gaugeRate, 0.53);
   assert.equal(byNumber(14).special.gaugeRate, 0.7);

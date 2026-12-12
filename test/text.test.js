@@ -24,7 +24,7 @@ test('specialLine: a timed special ends with its duration in seconds; one-shots 
   assert.equal(specialLine(byNumber(38).special), '상대의 속도와 점프 60%로 감소 (5초)');
   assert.ok(specialLine(byNumber(19).special).endsWith(' (3.5초)'));   // 소수는 그대로
   assert.ok(specialLine(byNumber(55).special).endsWith(' (3초)'));     // 3.0 은 3 으로
-  assert.ok(specialLine(byNumber(24).special).endsWith(' (6초)'));
+  assert.ok(specialLine(byNumber(24).special).endsWith(' (5초)'));
   assert.equal(specialLine(byNumber(10).special), byNumber(10).special.desc);
   assert.equal(specialLine(byNumber(14).special), byNumber(14).special.desc);
   assert.equal(specialLine(byNumber(96).special), '부심 깃발이 올라가고 상대는 그 자리에 정지 (2.5초)');
