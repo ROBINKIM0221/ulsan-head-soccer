@@ -1,9 +1,10 @@
 // 관전 링크: 경기하는 기기(아이패드)가 경기 상태를 보내고, 다른 폰·노트북이 같은 화면을 그린다. 촬영 때 촬영팀이 플레이 화면을 보려고.
 // 경기하는 쪽: ?cast=코드 → startCast(코드). 화면에는 아무것도 띄우지 않는다(녹화 화면 그대로).
 // 보는 쪽: ?watch=코드 → watchCast(코드, 콜백). 조작·소리 없이 받은 상태만 그린다(main.js startWatch).
-// 연결은 온라인 대전과 같은 PeerJS 무료 중개 서버. 보는 쪽은 몇 대여도 된다.
+// 연결은 온라인 대전과 같다(PeerJS 무료 중개 서버로 찾고, 직접 길이 막히면 net/ice.js 의 중계 서버). 보는 쪽은 몇 대여도 된다.
 import '../vendor/peerjs.min.js';   // window.Peer
 import { encode, snapshotOf, decode } from './predict.js';
+import { ICE } from './ice.js';
 
 const PREFIX = 'uhdfc-hs1-cast-';
 const SEND_EVERY = 4;   // 120Hz 중 4틱마다 = 초당 30번
@@ -13,7 +14,7 @@ export function startCast(code) {
   let peer = null, tick = 0, mid = 0, events = [];
   const send = msg => { for (const c of conns) if (c.open) c.send(msg); };
   function open() {
-    const p = peer = new window.Peer(PREFIX + code);
+    const p = peer = new window.Peer(PREFIX + code, { config: ICE });
     p.on('connection', c => {
       c.on('open', () => conns.add(c));
       c.on('close', () => conns.delete(c));
@@ -60,7 +61,7 @@ export function watchCast(code, on) {
     c.on('error', () => { if (c === conn) { on.link(false); again(); } });
   }
   function start() {
-    const p = peer = new window.Peer();
+    const p = peer = new window.Peer({ config: ICE });
     p.on('open', connect);
     p.on('error', e => {
       if (e.type === 'peer-unavailable') { on.link(false); again(); }        // 아이패드가 아직 안 열렸다: 2초마다 다시

@@ -1,9 +1,10 @@
-// 온라인 대전의 연결. PeerJS 무료 중개 서버(0.peerjs.com)로 서로를 찾고, 그 뒤는 기기끼리 직접 주고받는다(WebRTC). 직접 길이 막히면 PeerJS 의 중계 서버를 거친다.
+// 온라인 대전의 연결. PeerJS 무료 중개 서버(0.peerjs.com)로 서로를 찾고, 그 뒤는 기기끼리 직접 주고받는다(WebRTC). 직접 길이 막히면 중계 서버(net/ice.js)를 거친다.
 // room(net/room.js)에는 link.send(msg) · link.open · link.lastHeard · link.close() 만 보이고, 여기서는 room.linkState / room.message / room.join 을 부른다.
 // 중개 서버를 바꿔도 이 파일만 고치면 된다.
 import '../vendor/peerjs.min.js';   // window.Peer
 import { encode } from './predict.js';
 import { VERSION } from './room.js';
+import { ICE } from './ice.js';
 
 const PREFIX = 'uhdfc-hs1-';
 const WHY = { 'unavailable-id': 'taken', 'browser-incompatible': 'unsupported' };
@@ -95,7 +96,7 @@ export function createLink({ room, code, id, lag = 0 }) {
     knockT = setTimeout(knock, KNOCK_MS);
   }
   function start() {
-    const p = peer = host ? new window.Peer(PREFIX + code) : new window.Peer();
+    const p = peer = host ? new window.Peer(PREFIX + code, { config: ICE }) : new window.Peer({ config: ICE });
     p.on('open', () => {
       clearTimeout(openT);
       if (link.open) return;   // 경기 중에 중개 서버에만 다시 붙은 것
