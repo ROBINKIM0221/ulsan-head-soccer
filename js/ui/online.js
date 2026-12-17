@@ -145,19 +145,14 @@ export function createOnline({ imgs, startMatch, onIdle, stage, lag = 0, predict
       return box;
     }
     box.append(el('p', 'invite-note', !ok ? '방을 여는 중…' : st === 'lost' ? '친구가 나갔어요. 링크를 다시 보내 초대할 수 있어요.' : '링크를 보내면 친구가 바로 들어와요.'));
-    const copy = el('button', 'action', '초대 링크 복사'); copy.type = 'button'; copy.disabled = !ok;
+    const sh = el('button', 'action', '공유하기'); sh.type = 'button'; sh.disabled = !ok;
     const field = el('input', 'invite-link'); field.readOnly = true; field.value = url; field.hidden = true; field.setAttribute('aria-label', '초대 링크');
-    copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(url); copy.textContent = '복사했어요'; }
-      catch { field.hidden = false; field.focus(); field.select(); field.setSelectionRange(0, url.length); copy.textContent = '아래 주소를 복사해 주세요'; }   // 카톡 안 브라우저 등 복사가 막힌 곳
+    sh.addEventListener('click', async () => {
+      if (navigator.share) return navigator.share({ title: document.title, text: '울산 HD FC 1 VS 1 같이해요!', url }).catch(() => {});
+      try { await navigator.clipboard.writeText(url); sh.textContent = '링크를 복사했어요'; }   // 공유창이 없는 브라우저(PC 등)
+      catch { field.hidden = false; field.focus(); field.select(); field.setSelectionRange(0, url.length); sh.textContent = '아래 주소를 복사해 주세요'; }   // 카톡 안 브라우저 등 복사가 막힌 곳
     });
-    box.append(copy);
-    if (navigator.share) {
-      const sh = el('button', 'action ghost', '공유하기'); sh.type = 'button'; sh.disabled = !ok;
-      sh.addEventListener('click', () => navigator.share({ title: document.title, text: '울산 HD 1 VS 1 축구 한 판 하자!', url }).catch(() => {}));
-      box.append(sh);
-    }
-    box.append(field);
+    box.append(sh, field);
     return box;
   }
 
