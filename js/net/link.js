@@ -14,7 +14,9 @@ const KNOCK_MS = 3000, JOIN_LIMIT_MS = 30000;   // 들어가는 쪽: 3초마다 
 const OPEN_LIMIT_MS = 20000;                    // 중개 서버가 이 안에 답하지 않으면 그만둔다("방을 여는 중"에 멈추지 않게)
 
 // code: 방 번호. id: 이 브라우저의 표(같은 사람이 다시 들어오는 걸 알아보려고). lag: 점검용, 보내는 메시지를 그만큼(ms) 늦춘다
-export function createLink({ room, code, id, lag = 0 }) {
+// patient: 다른 창이 쥔 방 번호를 넘겨받는 중. 그 창이 뒤에서 멈춰 있으면 중개 서버가 번호를 풀 때까지(1분 남짓) 기다린다
+export function createLink({ room, code, id, lag = 0, patient = false }) {
+  const maxTries = patient ? 50 : 6, openLimit = patient ? 90000 : OPEN_LIMIT_MS;
   const host = room.host;
   let peer = null, conn = null, ready = false, closed = false, tries = 0, timers = [], pongs = 0, knockT = null, joinStart = 0, noRoom = false, openT = null;
   const stat = { rtt: null, n: 0, sum: 0, max: 0, route: '?', detail: '' };   // 핑(지금·평균·최대)과 경로(직접/중계): 점검용 화면 아래 띠
@@ -108,14 +110,14 @@ export function createLink({ room, code, id, lag = 0 }) {
     p.on('disconnected', () => setTimeout(() => { if (p === peer && !closed && !p.destroyed && p.disconnected) p.reconnect(); }, 800));
     p.on('error', e => {
       if (closed) return;
-      if (host && e.type === 'unavailable-id' && tries++ < 6) { p.destroy(); setTimeout(() => { if (!closed) start(); }, 1500); }   // 새로 고침 직후엔 전 연결이 아직 방 번호를 쥐고 있다
+      if (host && e.type === 'unavailable-id' && tries++ < maxTries) { p.destroy(); setTimeout(() => { if (!closed) start(); }, 1500); }   // 새로 고침 직후엔 전 연결이 아직 방 번호를 쥐고 있다
       else if (!host && e.type === 'peer-unavailable') { noRoom = true; if (!link.open) room.linkState('joining', 'no-room'); }       // 아직 방이 안 보인다: knock 이 계속 두드린다
       else if (!link.open) fail(whyOf(e.type));   // 경기 중 중개 서버와만 끊긴 것은 넘어간다
     });
   }
   room.linkState('opening');
   addEventListener('pagehide', close);
-  openT = setTimeout(() => { if (!(peer && peer.open)) fail(whyOf()); }, OPEN_LIMIT_MS);
+  openT = setTimeout(() => { if (!(peer && peer.open)) fail(whyOf()); }, openLimit);
   start();
   return link;
 }

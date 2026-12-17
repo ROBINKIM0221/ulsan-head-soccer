@@ -6,7 +6,10 @@ import { el, show, hideOverlay, paintCard, buildCarousel, buildKits, buildMode, 
 import { specialLine } from './text.js';
 import { createRoom } from '../net/room.js';
 
-const CID = 'uhd11.cid', ROOM = 'uhd11.room';
+const CID = 'uhd11.cid', ROOM = 'uhd11.room', HOST = 'uhd11.host';   // HOST: 이 브라우저에서 지금 방을 연 창 { code, tab }
+const TAB = Math.random().toString(36).slice(2);   // 이 창의 표
+const hostMark = () => { try { return JSON.parse(localStorage.getItem(HOST)) || {}; } catch { return {}; } };
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('uhd11-room') : null;   // 같은 브라우저의 다른 창에 "이 방은 내가 이어받았다"를 알린다
 const ABORT = { 'peer-quit': '친구가 경기를 그만뒀어요', 'timeout-peer': '친구가 돌아오지 않아 경기가 끝났어요', 'timeout-me': '자리를 오래 비워 경기가 끝났어요', lost: '친구와 연결이 끊겼어요' };
 const FAIL = {
   full: ['방이 가득 찼어요', '이미 두 명이 들어와 있어요.'],
@@ -35,29 +38,51 @@ export function createOnline({ imgs, startMatch, onIdle, stage, lag = 0, predict
   }, 1000); }
 
   // 로비로 들어온다. join 이 있으면 초대 링크로 온 것(오른쪽), 없으면 방을 만든다(왼쪽)
+  // 같은 브라우저의 다른 창이 내 방을 이어받았다(방장이 보낸 링크를 자기 폰에서 다시 눌렀다): 이 창은 방을 놓는다
+  if (channel) channel.onmessage = e => { if (room && room.host && e.data && e.data.take === code) handover(); };
+  function handover() {
+    seq++; clearInterval(ticker); ui = null; onIdle();
+    if (room) { room.close(); room = null; }
+    try { sessionStorage.removeItem(ROOM); } catch { /* 사생활 모드 */ }
+    showNotice({ title: '다른 창에서 이 방을 열었어요', text: '방은 새로 열린 창에서 이어져요. 이 창은 닫아도 돼요.', button: '확인', onOk: () => exit(false) });
+  }
+
   function open({ join = null, selection, save, leave }) {
     ctx = { save, leave }; gone = false;
+    let takeover = false;
+    if (join && hostMark().code === join) {   // 내가 연 방의 링크를 이 브라우저에서 다시 눌렀다: 친구로 들어가지 않고 방을 이어받는다
+      try { sessionStorage.setItem(ROOM, join); } catch { /* 사생활 모드 */ }
+      join = null; takeover = true;
+    }
     my.number = byNumber(selection.number) ? selection.number : 10;
     const k = kitById(selection.kit); if (k) my.kit[k.gk ? 'gk' : 'field'] = k.id;
-    connect(join);
+    connect(join, false, takeover);
     lobby();
   }
   // fresh: 새 방 번호로(다시 시도). 방 번호는 탭에 적어 두어, 방 만든 사람이 새로 고침해도 보낸 링크가 그대로 통한다
-  async function connect(join, fresh = false) {
+  // takeover: 이 브라우저의 다른 창이 쥐고 있는 방 번호를 넘겨받는다
+  async function connect(join, fresh = false, takeover = false) {
     if (fresh) { try { sessionStorage.removeItem(ROOM); } catch { /* 사생활 모드 */ } }
     code = join || stored(sessionStorage, ROOM, () => rand(6));
+    if (!join) {
+      try { localStorage.setItem(HOST, JSON.stringify({ code, tab: TAB })); } catch { /* 사생활 모드 */ }
+      if (channel) channel.postMessage({ take: code });
+    }
     const r = room = createRoom({ host: !join, id: clientId() });
     r.onChange = sync; r.onStart = begin; r.onAbort = aborted;
     Object.assign(r.me, { n: my.number, kit: my.kit[slot(byNumber(my.number))] });   // 로비 화면이 이미 떠 있을 때(다시 시도)도 이쪽이 고른 것을 안다
     window.__net = r;   // 콘솔·검사 스크립트용
     try {
       const { createLink } = await import('../net/link.js');   // PeerJS(87KB)는 온라인을 열 때만 받는다
-      if (room === r) r.attach(createLink({ room: r, code, id: clientId(), lag }));
+      if (room === r) r.attach(createLink({ room: r, code, id: clientId(), lag, patient: takeover }));
     } catch { if (room === r) r.linkState('failed', 'network'); }
   }
   function exit(two) {
     seq++; clearInterval(ticker); ui = null;
-    if (room) { room.close(); room = null; }
+    if (room) {
+      if (room.host && hostMark().tab === TAB) { try { localStorage.removeItem(HOST); } catch { /* 사생활 모드 */ } }
+      room.close(); room = null;
+    }
     const q = new URLSearchParams(location.search);
     if (q.has('room')) { q.delete('room'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); }   // 새로 고침해도 닫힌 방에 다시 들어가려 하지 않게
     ctx.leave(two);
@@ -96,6 +121,7 @@ export function createOnline({ imgs, startMatch, onIdle, stage, lag = 0, predict
   function sync() {
     if (!room) return;
     if (!room.host && (room.state === 'failed' || room.state === 'lost')) return closed();
+    if (room.host && room.state === 'failed' && room.why === 'taken' && hostMark().code === code && hostMark().tab !== TAB) return handover();   // 멈춰 있던 사이 다른 창이 이어받았다
     if (ui) { paintPeer(); paintReady(); }
   }
   function paintReady() {

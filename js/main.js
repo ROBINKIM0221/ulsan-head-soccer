@@ -205,6 +205,14 @@ function pauseOnHide() {
   });
 }
 
+// 초대 링크(?room=)로 왔으면 방 번호. 카톡 안 브라우저에서 폰 브라우저로 넘어갔으면 이 창은 방에 들어가지 않는다(index.html)
+async function invited() {
+  const code = params.get('room');
+  if (!code || !(await window.__toBrowser)) return code;
+  params.delete('room'); history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : ''));
+  return null;
+}
+
 async function boot() {
   layout();
   window.addEventListener('resize', layout);
@@ -250,7 +258,7 @@ async function boot() {
   // 온라인 대전: 선택 화면의 "온라인"이나 초대 링크(?room=방 번호)로 들어간다. &lag=ms(가짜 지연)·&predict=0(앞서 계산 끔)·&netstat=1(핑 띠)은 점검용
   const online = createOnline({ imgs: game.imgs, startMatch, onIdle, stage, lag: Number(params.get('lag') || 0), predict: params.get('predict') !== '0',
     stat: params.has('netstat') });
-  const flow = runFlow({ startMatch, finishSubstitution, imgs: game.imgs, stage, onIdle, online, join: params.get('room') });
+  const flow = runFlow({ startMatch, finishSubstitution, imgs: game.imgs, stage, onIdle, online, join: await invited() });
   game.quit = flow.toSelect;
 }
 
