@@ -26,7 +26,7 @@ const slot = def => (def.position === 'GK' ? 'gk' : 'field');
 
 // lag·predict·stat: 점검용(주소의 &lag=ms, &predict=0, &netstat=1). stat 이면 화면 아래에 핑과 경로를 띄운다
 export function createOnline({ imgs, startMatch, onIdle, stage, lag = 0, predict = true, stat = false }) {
-  let room = null, code = null, ctx = null, ui = null, ticker = null, seq = 0, gone = false;
+  let room = null, code = null, ctx = null, ui = null, ticker = null, seq = 0, gone = false, claimed = false, noRoomSince = 0;
   const my = { number: 10, kit: { field: KITS[0].id, gk: GK_KITS[0].id } };
   const clientId = () => stored(localStorage, CID, () => rand(10));   // 이 브라우저의 표: 새로 고침해 다시 들어와도 같은 사람으로 알아본다
   const inviteUrl = () => location.origin + location.pathname + '?room=' + code;
@@ -40,15 +40,24 @@ export function createOnline({ imgs, startMatch, onIdle, stage, lag = 0, predict
   // 로비로 들어온다. join 이 있으면 초대 링크로 온 것(오른쪽), 없으면 방을 만든다(왼쪽)
   // 같은 브라우저의 다른 창이 내 방을 이어받았다(방장이 보낸 링크를 자기 폰에서 다시 눌렀다): 이 창은 방을 놓는다
   if (channel) channel.onmessage = e => { if (room && room.host && e.data && e.data.take === code) handover(); };
+  function claim() {
+    room.close(); claimed = true; gone = false;
+    try { sessionStorage.setItem(ROOM, code); } catch { /* 사생활 모드 */ }
+    connect(null); lobby();
+  }
+  function rejoin() {
+    room.close(); claimed = false; gone = false;
+    connect(code); lobby();
+  }
   function handover() {
     seq++; clearInterval(ticker); ui = null; onIdle();
     if (room) { room.close(); room = null; }
     try { sessionStorage.removeItem(ROOM); } catch { /* 사생활 모드 */ }
-    showNotice({ title: '다른 창에서 이 방을 열었어요', text: '방은 새로 열린 창에서 이어져요. 이 창은 닫아도 돼요.', button: '확인', onOk: () => exit(false) });
+    showNotice({ title: '이 방은 다른 화면에서 이어지고 있어요', text: '자리를 비운 사이 링크로 들어온 화면이 방을 열었어요. 같은 링크로 다시 들어가면 그 방에 들어가요.', button: '확인', onOk: () => exit(false) });
   }
 
   function open({ join = null, selection, save, leave }) {
-    ctx = { save, leave }; gone = false;
+    ctx = { save, leave }; gone = false; claimed = false;
     let takeover = false;
     if (join && hostMark().code === join) {   // 내가 연 방의 링크를 이 브라우저에서 다시 눌렀다: 친구로 들어가지 않고 방을 이어받는다
       try { sessionStorage.setItem(ROOM, join); } catch { /* 사생활 모드 */ }
@@ -62,6 +71,7 @@ export function createOnline({ imgs, startMatch, onIdle, stage, lag = 0, predict
   // fresh: 새 방 번호로(다시 시도). 방 번호는 탭에 적어 두어, 방 만든 사람이 새로 고침해도 보낸 링크가 그대로 통한다
   // takeover: 이 브라우저의 다른 창이 쥐고 있는 방 번호를 넘겨받는다
   async function connect(join, fresh = false, takeover = false) {
+    noRoomSince = 0;
     if (fresh) { try { sessionStorage.removeItem(ROOM); } catch { /* 사생활 모드 */ } }
     code = join || stored(sessionStorage, ROOM, () => rand(6));
     if (!join) {
@@ -120,8 +130,16 @@ export function createOnline({ imgs, startMatch, onIdle, stage, lag = 0, predict
   }
   function sync() {
     if (!room) return;
+    // 링크로 왔는데 방을 연 사람이 6초 넘게 안 보인다(그 폰에서 게임 화면이 꺼졌다 등): 내가 그 방을 열고, 다음에 링크로 오는 사람과 한다
+    if (!room.host && room.state === 'joining' && room.why === 'no-room') {
+      noRoomSince = noRoomSince || performance.now();
+      if (performance.now() - noRoomSince > 6000) return claim();
+    }
     if (!room.host && (room.state === 'failed' || room.state === 'lost')) return closed();
-    if (room.host && room.state === 'failed' && room.why === 'taken' && hostMark().code === code && hostMark().tab !== TAB) return handover();   // 멈춰 있던 사이 다른 창이 이어받았다
+    if (room.host && room.state === 'failed' && room.why === 'taken') {
+      if (claimed) return rejoin();   // 열려던 사이 원래 사람이 돌아왔다: 그 방에 들어간다
+      return handover();              // 자리를 비운 사이 다른 화면(같은 링크를 연 사람)이 이 방을 열었다
+    }
     if (ui) { paintPeer(); paintReady(); }
   }
   function paintReady() {

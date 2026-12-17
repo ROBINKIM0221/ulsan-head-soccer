@@ -29,7 +29,7 @@ export function createLink({ room, code, id, lag = 0, patient = false }) {
   function fail(why) { if (closed) return; shut(); room.linkState('failed', why); }
   // later: 작별 인사가 나갈 틈을 주고 끊는다
   function shut(later = false) {
-    closed = true; ready = false; clearTimeout(knockT); clearTimeout(openT); timers.forEach(clearInterval); timers = []; removeEventListener('pagehide', close);
+    closed = true; ready = false; clearTimeout(knockT); clearTimeout(openT); timers.forEach(clearInterval); timers = []; removeEventListener('pagehide', close); document.removeEventListener('visibilitychange', back);
     const p = peer; if (p && !p.destroyed) { if (later) setTimeout(() => p.destroy(), 300); else p.destroy(); }
   }
   function close() { if (closed) return; if (link.open) direct(conn, { t: 'bye' }); shut(true); }   // 창을 닫을 때도 부른다: 상대가 갑자기 사라지면 닫혔다는 신호가 1분 넘게 안 올 수 있어서 말로 알린다
@@ -109,12 +109,24 @@ export function createLink({ room, code, id, lag = 0, patient = false }) {
     // 중개 서버와만 끊긴 것(폰에서 카톡으로 넘어갔다 올 때 등): 다음 사람을 받으려면 다시 붙어야 한다. destroy 도중에도 이 이벤트가 나와서 잠깐 뒤에 확인한다
     p.on('disconnected', () => setTimeout(() => { if (p === peer && !closed && !p.destroyed && p.disconnected) p.reconnect(); }, 800));
     p.on('error', e => {
-      if (closed) return;
+      if (closed || p !== peer) return;
       if (host && e.type === 'unavailable-id' && tries++ < maxTries) { p.destroy(); setTimeout(() => { if (!closed) start(); }, 1500); }   // 새로 고침 직후엔 전 연결이 아직 방 번호를 쥐고 있다
       else if (!host && e.type === 'peer-unavailable') { noRoom = true; if (!link.open) room.linkState('joining', 'no-room'); }       // 아직 방이 안 보인다: knock 이 계속 두드린다
       else if (!link.open) fail(whyOf(e.type));   // 경기 중 중개 서버와만 끊긴 것은 넘어간다
     });
   }
+  // 방 만든 쪽: 폰에서 카톡 등에 갔다 오면 중개 서버와의 연결이 끊겼다는 신호도 없이 끊겨 있을 수 있다(친구에겐 "그런 방 없음").
+  // 친구를 기다리는 중에 화면이 다시 보이면 중개 서버에 새로 붙는다
+  let hiddenAt = 0;
+  function back() {
+    if (document.hidden) { hiddenAt = performance.now(); return; }
+    if (!host || closed || link.open || !hiddenAt || performance.now() - hiddenAt < 2000) return;
+    hiddenAt = 0; tries = 0;
+    const old = peer; peer = null; if (old && !old.destroyed) old.destroy();
+    clearTimeout(openT); openT = setTimeout(() => { if (!(peer && peer.open)) fail(whyOf()); }, openLimit);
+    setTimeout(() => { if (!closed && !peer) start(); }, 500);
+  }
+  document.addEventListener('visibilitychange', back);
   room.linkState('opening');
   addEventListener('pagehide', close);
   openT = setTimeout(() => { if (!(peer && peer.open)) fail(whyOf()); }, openLimit);
